@@ -1,0 +1,22 @@
+# Virtual environment
+venv/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# YOLOv8 model weights
+*.pt
+
+# Test videos
+test_videos/
+
+# MLflow tracking
+mlflow_tracking/
+
+# Uploads folder
+uploads/
+
+# Environment variables
+.env
