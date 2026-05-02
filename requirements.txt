@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+opencv-python-headless
+numpy
+pandas
+python-dotenv
+python-multipart
+Pillow
+scikit-learn
+deep-sort-realtime
+ultralytics
