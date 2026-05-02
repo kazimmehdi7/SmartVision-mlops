@@ -63,15 +63,32 @@ def initialize_modules(width, height):
 def generate_frames(video_path):
     """
     Generator function that yields processed video frames
-    Used for live streaming to browser via MJPEG
+    Supports:
+      - Video file  → local mp4/avi/mov/mkv
+      - Webcam      → PC ka camera
+      - IP Camera   → Mobile camera via IP Webcam app
     """
-    cap = cv2.VideoCapture(video_path)
+    # Decide source type
+    if video_path == "webcam":
+        # PC webcam — Windows ke liye CAP_DSHOW
+        cap = cv2.VideoCapture(0, cv2.CAP_DSHOW)
+        logger.info("Opening PC webcam...")
+
+    elif video_path.startswith("http"):
+        # Mobile IP camera — IP Webcam app
+        cap = cv2.VideoCapture(video_path)
+        logger.info(f"Connecting to IP camera: {video_path}")
+
+    else:
+        # Local video file
+        cap = cv2.VideoCapture(video_path)
+        logger.info(f"Opening video file: {video_path}")
 
     if not cap.isOpened():
-        logger.error(f"Failed to open video: {video_path}")
+        logger.error("Failed to open video source!")
         return
 
-    # Get dimensions and initialize modules
+    # Get frame dimensions for analytics
     width  = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     initialize_modules(width, height)
@@ -82,33 +99,38 @@ def generate_frames(video_path):
         ret, frame = cap.read()
 
         if not ret:
-            # Loop video when it ends
-            cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
-            continue
+            if video_path == "webcam" or video_path.startswith("http"):
+                # Camera frame failed — retry
+                logger.warning("Frame capture failed, retrying...")
+                continue
+            else:
+                # Video ended — loop back to start
+                cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                continue
 
-        # Step 1 — Detect objects
+        # Step 1 — Detect objects in frame
         _, detections = state["detector"].detect_image_array(frame)
 
-        # Step 2 — Track objects
+        # Step 2 — Track detected objects across frames
         tracked_objects = state["tracker"].update(detections, frame)
 
-        # Step 3 — Draw tracking boxes
+        # Step 3 — Draw tracking boxes and IDs
         frame = draw_tracks(frame, tracked_objects)
 
-        # Step 4 — Draw analytics overlays
+        # Step 4 — Draw analytics overlays on frame
         frame = state["analytics"].draw_analytics(frame, tracked_objects)
 
-        # Step 5 — Save latest analytics summary
+        # Step 5 — Save latest analytics for API
         state["latest_summary"] = state["analytics"].get_summary()
 
-        # Resize for streaming
+        # Resize for consistent streaming resolution
         frame = cv2.resize(frame, (1280, 720))
 
-        # Encode frame as JPEG for streaming
+        # Encode frame as JPEG
         _, buffer = cv2.imencode(".jpg", frame)
         frame_bytes = buffer.tobytes()
 
-        # Yield frame in MJPEG format
+        # Yield frame in MJPEG format for browser
         yield (
             b"--frame\r\n"
             b"Content-Type: image/jpeg\r\n\r\n" +
@@ -127,7 +149,7 @@ def generate_frames(video_path):
 @app.get("/health")
 def health_check():
     """
-    Check if server is running
+    Check if API server is running
     """
     return {"status": "ok", "message": "SmartVision API is running"}
 
@@ -136,6 +158,7 @@ def health_check():
 async def upload_video(file: UploadFile = File(...)):
     """
     Upload a video file for processing
+    Supported formats: mp4, avi, mov, mkv
     """
     # Validate file type
     if not file.filename.endswith((".mp4", ".avi", ".mov", ".mkv")):
@@ -144,7 +167,7 @@ async def upload_video(file: UploadFile = File(...)):
             detail="Invalid file type. Use mp4, avi, mov or mkv"
         )
 
-    # Save uploaded file
+    # Save uploaded file to disk
     save_path = UPLOAD_DIR / file.filename
     with open(save_path, "wb") as f:
         content = await file.read()
@@ -160,16 +183,43 @@ async def upload_video(file: UploadFile = File(...)):
     }
 
 
+@app.get("/stream-webcam")
+def stream_webcam():
+    """
+    Activate PC webcam mode for live detection
+    Call this then hit /stream to start
+    """
+    state["video_path"] = "webcam"
+    logger.info("PC Webcam mode activated!")
+    return {"message": "Webcam mode activated"}
+
+
+@app.post("/set-ip-camera")
+def set_ip_camera(ip_url: str):
+    """
+    Set mobile IP camera as video source
+    Install 'IP Webcam' app on Android
+    Start server in app → note IP address
+    Pass URL like: http://192.168.0.105:8080/video
+    """
+    state["video_path"] = ip_url
+    logger.info(f"IP Camera set: {ip_url}")
+    return {"message": f"IP Camera activated: {ip_url}"}
+
+
 @app.get("/stream")
 def stream_video():
     """
-    Stream processed video as MJPEG
-    Access in browser: http://localhost:8000/stream
+    Stream processed video/webcam/IP camera as MJPEG
+    Must call one of these first:
+      - /upload-video
+      - /stream-webcam
+      - /set-ip-camera
     """
     if not state["video_path"]:
         raise HTTPException(
             status_code=400,
-            detail="No video uploaded. Use /upload-video first"
+            detail="No source selected. Upload video, use webcam, or set IP camera"
         )
 
     return StreamingResponse(
@@ -182,6 +232,7 @@ def stream_video():
 def get_analytics():
     """
     Get latest analytics summary as JSON
+    Auto updates every frame during streaming
     """
     if not state["latest_summary"]:
         return JSONResponse(content={"message": "No analytics yet"})
@@ -192,10 +243,13 @@ def get_analytics():
 @app.get("/reset")
 def reset():
     """
-    Reset all analytics state
+    Reset all state
+    Call before switching between video sources
     """
-    state["tracker"]   = None
-    state["analytics"] = None
+    state["tracker"]        = None
+    state["analytics"]      = None
+    state["video_path"]     = None
+    state["is_processing"]  = False
     state["latest_summary"] = {}
-    logger.info("State reset!")
+    logger.info("State reset successfully!")
     return {"message": "Reset successful"}
