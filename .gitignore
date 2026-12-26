@@ -1,22 +1,24 @@
-# Virtual environment
+# Python
+.venv/
 venv/
-
-# Python cache
 __pycache__/
-*.pyc
-*.pyo
+*.py[cod]
+*.egg-info/
+build/
+.pytest_cache/
+.ruff_cache/
+.coverage
 
-# YOLOv8 model weights
+# Models, data and experiment output
+models/
 *.pt
-
-# Test videos
-test_videos/
-
-# MLflow tracking
-mlflow_tracking/
-
-# Uploads folder
+*.onnx
+datasets/
+runs/
+mlruns/
+mlflow.db
 uploads/
 
-# Environment variables
+# Local settings
 .env
+.DS_Store

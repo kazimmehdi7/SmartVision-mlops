@@ -1,20 +1,8 @@
-# Virtual environment — not needed in container
-venv/
-
-# Python cache files
-__pycache__/
-*.pyc
-*.pyo
-
-# Git history
-.git/
-
-# Test videos — too large for container
-test_videos/
-
-# MLflow tracking data
-mlflow_tracking/
-
-# YOLOv8 model weights — container downloads automatically on first run
-# Including them would make Docker image unnecessarily large (6MB+ each)
-*.pt
+# Allow only what the backend image needs
+*
+!pyproject.toml
+!README.md
+!requirements.txt
+!src
+**/__pycache__
+**/*.egg-info
