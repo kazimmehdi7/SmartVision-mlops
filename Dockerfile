@@ -13,8 +13,9 @@ RUN grep -E '^torch(vision)?==' requirements.txt > torch.txt \
     && pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu -r torch.txt \
     && pip install --no-cache-dir -r requirements.txt
 
-# Bake in the default weights so the container starts offline with a known model
-ADD --chmod=644 --checksum=sha256:f59b3d833e2ff32e194b5bb8e08d211dc7c5bdf144b90d2c8412c47ccfc83b36 \
+# Bake in the default weights so the container starts offline with a known model.
+# 755 because the mode also applies to the models directory this creates.
+ADD --chmod=755 --checksum=sha256:f59b3d833e2ff32e194b5bb8e08d211dc7c5bdf144b90d2c8412c47ccfc83b36 \
     https://github.com/ultralytics/assets/releases/download/v8.3.0/yolov8n.pt models/yolov8n.pt
 
 COPY pyproject.toml README.md ./
