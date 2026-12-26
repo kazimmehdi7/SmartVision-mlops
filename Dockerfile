@@ -1,30 +1,33 @@
-# Base image — Python 3.12 slim version
 FROM python:3.12-slim
 
-# Set working directory inside container
-WORKDIR /app
-
-# Install system dependencies required for OpenCV
-RUN apt-get update && apt-get install -y \
-    libglib2.0-0 \
-    libsm6 \
-    libxext6 \
-    libxrender-dev \
-    libgomp1 \
-    libgl1 \
+# Libraries that OpenCV loads at runtime
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy requirements first — better Docker layer caching
+WORKDIR /app
+
+# CPU builds of PyTorch are several GB smaller than the default CUDA builds
 COPY requirements.txt .
+RUN grep -E '^torch(vision)?==' requirements.txt > torch.txt \
+    && pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu -r torch.txt \
+    && pip install --no-cache-dir -r requirements.txt
 
-# Install all Python dependencies
-RUN pip install --no-cache-dir -r requirements.txt
+# Bake in the default weights so the container starts offline with a known model
+ADD --chmod=644 --checksum=sha256:f59b3d833e2ff32e194b5bb8e08d211dc7c5bdf144b90d2c8412c47ccfc83b36 \
+    https://github.com/ultralytics/assets/releases/download/v8.3.0/yolov8n.pt models/yolov8n.pt
 
-# Copy entire project into container
-COPY . .
+COPY pyproject.toml README.md ./
+COPY src src
+RUN pip install --no-cache-dir --no-deps .
 
-# Expose FastAPI port
+RUN useradd --create-home app && mkdir uploads && chown app uploads
+USER app
+ENV YOLO_CONFIG_DIR=/tmp
+
 EXPOSE 8000
+HEALTHCHECK --start-period=60s CMD \
+    ["python", "-c", "import urllib.request as r; r.urlopen('http://localhost:8000/health', timeout=3)"]
 
-# Start FastAPI server
-CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "smartvision.api:create_app", "--factory", "--host", "0.0.0.0", \
+     "--timeout-graceful-shutdown", "5"]
