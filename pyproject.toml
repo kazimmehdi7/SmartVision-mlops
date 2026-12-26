@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "smartvision"
 description = "Real-time object detection, tracking and video analytics"
 readme = "README.md"
+authors = [{ name = "Kazim Mehdi" }]
 requires-python = ">=3.12"
 dynamic = ["version", "dependencies"]
 

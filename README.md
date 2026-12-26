@@ -169,3 +169,7 @@ cd frontend && npm run lint && npm run build
   longer than about a second usually gets a new ID and is counted again.
 - One API process handles all sessions and shares one detector, so simultaneous streams slow each
   other down.
+
+## Author
+
+Built by **Kazim Mehdi** ([@kazimmehdi7](https://github.com/kazimmehdi7)).
